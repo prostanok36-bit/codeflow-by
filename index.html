@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeFlow BY</title>
+<style>
+:root{--bg:#0b1020;--panel:#121a2e;--line:#293754;--text:#edf3ff;--muted:#9aabc8;--accent:#8b7cff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#1b2450 0,transparent 32%),var(--bg);color:var(--text);font:15px/1.5 Arial,sans-serif}
+header{padding:15px 20px;border-bottom:1px solid var(--line);font-weight:800;font-size:19px;background:#0b1020}
+header small{display:block;color:var(--muted);font-size:11px;letter-spacing:1px}
+main{padding:16px;max-width:1600px;margin:auto}.intro{margin-bottom:14px}.intro h1{font-size:24px;margin:0 0 4px}.intro p{margin:0;color:var(--muted)}
+.workspace{display:grid;grid-template-columns:minmax(300px,.8fr) minmax(0,1.4fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.panel-head{padding:12px 14px;border-bottom:1px solid var(--line);font-weight:bold;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:10px;border-bottom:1px solid var(--line)}
+button,select{background:#202d49;color:var(--text);border:1px solid #3a4b70;border-radius:8px;padding:9px 11px;font-weight:600}
+button{cursor:pointer}button.primary{background:#7065df;border:0}
+textarea{width:100%;height:420px;resize:vertical;background:#090f1d;color:#dce7ff;border:1px solid #263654;border-radius:9px;padding:13px;font:13px/1.6 monospace}
+.editor{padding:12px}.hint,.status{font-size:12px;color:var(--muted);padding:9px 2px}.status.error{color:#ff9aa6}.status.ok{color:#7de0c9}
+.canvas{height:650px;overflow:auto;background-color:#0b1324;background-image:radial-gradient(#283653 1px,transparent 1px);background-size:20px 20px}
+svg{display:block;margin:16px auto;overflow:visible}.empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--muted);padding:25px}
+.legend{padding:10px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+@media(max-width:850px){.workspace{grid-template-columns:1fr}.canvas{height:560px}textarea{height:320px}}
+</style>
+</head>
+<body>
+<header>CodeFlow BY <small>CODE → FLOWCHART · C / C++</small></header>
+<main>
+<div class="intro"><h1>Построитель блок-схем</h1><p>Вставь код на C или C++ и построй схему алгоритма.</p></div>
+<section class="workspace">
+<div class="panel">
+<div class="panel-head">Исходный код</div>
+<div class="toolbar">
+<select id="lang"><option value="auto">Определить язык</option><option value="c">C</option><option value="cpp">C++</option></select>
+<button id="example">Пример</button><button id="clear">Очистить</button><button id="build" class="primary">Построить схему ↗</button>
+</div>
+<div class="editor"><textarea id="code" spellcheck="false" placeholder="Вставь сюда код C/C++..."></textarea><div class="hint">Поддерживаются последовательные команды, if / else, for, while, do-while, return, ввод и вывод.</div></div>
+<div id="status" class="status">Ожидание исходного кода.</div>
+</div>
+<div class="panel">
+<div class="panel-head"><span>Блок-схема</span><span><button id="fit">По ширине</button> <button id="svg">Экспорт SVG</button> <button id="png">Экспорт PNG</button></span></div>
+<div id="canvas" class="canvas"><div class="empty">Здесь появится блок-схема</div></div>
+<div class="legend">Овал: начало/конец · Прямоугольник: процесс · Ромб: условие · Параллелограмм: ввод/вывод</div>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sample=`#include <iostream>
+using namespace std;
+int main() {
+    int a = 5;
+    if (a > 3) {
+        cout << "YES";
+    } else {
+        cout << "NO";
+    }
+    return 0;
+}`;
+$('code').value=sample;
+let lastSvg='';
+function tokenize(src){
+ src=src.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/.*$/gm,'').replace(/^\s*#.*$/gm,'');
+ const re=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d+(?:\.\d+)?|==|!=|<=|>=|\+\+|--|&&|\|\||<<|>>|->|[{}();,[\]]|[^\s]/g;
+ return src.match(re)||[];
+}
+function findUserFunctions(src){
+ // Определяем назначение каждой пользовательской функции по её телу.
+ // Ввод/вывод -> параллелограмм; вычисления -> прямоугольник.
+ const clean=src.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/.*$/gm,'');
+ const funcs={};
+ const head=/(?:^|[;{}\n])\s*(?:(?:static|inline|constexpr|virtual|extern)\s+)*(?:void|int|float|double|char|bool|string|long|short|unsigned|auto)\s+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{/g;
+ let m;
+ while((m=head.exec(clean))){
+  const name=m[1];
+  const open=clean.indexOf('{',m.index+m[0].length-1);
+  let depth=1,i=open+1;
+  while(i<clean.length&&depth){
+   if(clean[i]==='{')depth++;
+   else if(clean[i]==='}')depth--;
+   i++;
+  }
+  const body=clean.slice(open+1,Math.max(open+1,i-1));
+  const input=/\b(cin|scanf|getchar|gets|fgets)\b|\b(?:cin)\s*>>/.test(body);
+  const output=/\b(cout|printf|puts|putchar)\b|\b(?:cout)\s*<</.test(body);
+  funcs[name]={kind:(input||output)?'io':'process',input,output};
+  head.lastIndex=i;
+ }
+ return funcs;
+}
+function parse(src){
+ const userFunctions=findUserFunctions(src);
+ const t=tokenize(src);let p=0;
+ const peek=()=>t[p],eat=()=>t[p++];
+ function paren(){
+  if(peek()==='(')eat();
+  let a=[],depth=0;
+  while(p<t.length){
+   let x=peek();
+   if(x===')'&&depth===0)break;
+   if(x==='(')depth++;if(x===')')depth--;
+   a.push(eat());
+  }
+  if(peek()===')')eat();
+  return a.join(' ').replace(/\s+([,;])/g,'$1');
+ }
+ function block(){
+  let out=[];if(peek()==='{')eat();
+  while(p<t.length&&peek()!=='}'){let before=p;let s=stmt();if(s)out.push(s);if(p===before)p++}
+  if(peek()==='}')eat();return out;
+ }
+ function stmt(){
+  if(!peek())return null;
+  if(peek()===';'){eat();return null}
+  if(peek()==='{')return {type:'seq',items:block()};
+  if(peek()==='if'){
+   eat();let cond=paren(),yes=stmt(),no=null;
+   if(peek()==='else'){eat();no=stmt()}
+   return {type:'if',cond,yes,no};
+  }
+  if(peek()==='switch'){
+   eat();let cond=paren();stmt();return {type:'process',text:'Выбор: '+cond};
+  }
+  if(['for','while'].includes(peek())){
+   let type=eat(),cond=paren(),body=stmt();return {type,cond,body};
+  }
+  if(peek()==='do'){
+   eat();let body=stmt(),cond='условие цикла';
+   if(peek()==='while'){eat();cond=paren();if(peek()===';')eat()}
+   return {type:'do',cond,body};
+  }
+  let a=[],depth=0;
+  while(p<t.length){
+   let x=peek();
+   if(x===';'&&depth===0){eat();break}
+   if(x==='}'&&depth===0)break;
+   if(x==='('||x==='[')depth++;
+   if(x===')'||x===']')depth--;
+   a.push(eat());
+  }
+  let text=a.join(' ').replace(/\s+([,;)\]])/g,'$1').replace(/([(])/g,'$1').trim();
+  if(!text)return null;
+  if(/^(return|break|continue)\b/.test(text))return {type:'process',text};
+  const called=Object.keys(userFunctions).find(name=>new RegExp('\\b'+name+'\\s*\\(').test(text));
+  if(called)return {type:userFunctions[called].kind==='io'?'functionIO':'function',text:called+'()'};
+  if(/\b(cin|scanf|getchar|gets|fgets)\b|>>/.test(text))return {type:'input',text};
+  if(/\b(cout|printf|puts|putchar)\b|<</.test(text))return {type:'output',text};
+  if(/^(using|include)\b/.test(text))return null;
+  return {type:'process',text};
+ }
+ let start=t.findIndex(x=>x==='main');
+ if(start>=0){p=start;while(p<t.length&&peek()!=='{')p++;return peek()==='{'?block():[]}
+ p=0;return block();
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function wrap(text,max){
+ let lines=[];
+ for(const part of String(text||'').split(/\n/)){
+  let line='';
+  for(let word of part.split(/\s+/)){
+   if(!word)continue;
+   while(word.length>max){
+    if(line){lines.push(line);line=''}
+    lines.push(word.slice(0,max));word=word.slice(max);
+   }
+   if((line+' '+word).trim().length>max&&line){lines.push(line);line=word}
+   else line=(line+' '+word).trim();
+  }
+  if(line)lines.push(line);
+ }
+ return lines.length?lines:[''];
+}
+function render(ast){
+ let nodes=[],edges=[],id=0;
+ const GAP=150, MIN_COL=260;
+ function add(type,text,x,y,w=220,minH=68){
+  let lines=wrap(text,type==='decision'?21:28),h=Math.max(minH,lines.length*18+24);
+  if(type==='decision')w=Math.max(w,Math.min(360,Math.max(...lines.map(s=>s.length))*8+75));
+  let n={id:++id,type,text,x,y,w,h,lines};nodes.push(n);return n;
+ }
+ function link(a,b,label='',kind='normal'){if(a&&b)edges.push({a,b,label,kind})}
+ function itemsOf(v){return v?(v.type==='seq'?v.items:[v]):[]}
+ function flatten(items){
+  const out=[];
+  for(const item of items||[]){
+   if(!item)continue;
+   if(item.type==='seq')out.push(...flatten(item.items));
+   else out.push(item);
+  }
+  return out;
+ }
+ function compact(items){
+  const src=flatten(items),out=[];
+  for(const item of src){
+   const kind=['input','output','io','process'].includes(item.type)?item.type:null;
+   const prev=out[out.length-1];
+   if(kind&&prev&&prev.type===kind){
+    prev.text=(prev.text+'\\n'+item.text).trim();
+   }else out.push({...item});
+  }
+  return out;
+ }
+ function measure(items){
+  let total=MIN_COL;
+  for(const item of compact(items)){
+   if(item.type==='if'){
+    const a=measure(itemsOf(item.yes)),b=measure(itemsOf(item.no));
+    total=Math.max(total,a+b+GAP);
+   }else if(['for','while','do'].includes(item.type)){
+    total=Math.max(total,measure(itemsOf(item.body))+GAP);
+   }
+  }
+  return total;
+ }
+ function sequence(items,x,y,prev=null){
+  let cur=prev,yy=y,first=null;
+  for(const item of compact(items)){
+   if(!item)continue;
+   if(item.type==='if'){
+    const yesItems=compact(itemsOf(item.yes)),noItems=compact(itemsOf(item.no));
+    // Empty condition with no executable branches is noise, not a flowchart decision.
+    if(!yesItems.length&&!noItems.length)continue;
+    let d=add('decision',item.cond,x,yy,250,104);link(cur,d);if(!first)first=d;
+    const yw=measure(yesItems),nw=measure(noItems);
+    const branchY=d.y+d.h/2+125;
+    // Left is YES, right is NO. Each branch gets its own reserved column.
+    const leftX=x-(yw/2+GAP/2),rightX=x+(nw/2+GAP/2);
+    const left=sequence(yesItems,leftX,branchY,null);
+    const right=sequence(noItems,rightX,branchY,null);
+    const bottom=Math.max(left.y,right.y,branchY);
+    // Невидимый узел объединения ветвей: сохраняет связи, но не рисует
+    // лишний блок «Продолжение».
+    const merge=add('anchor','',x,bottom+55,1,1);
+    if(left.first)link(d,left.first,'Да','branch');else link(d,merge,'Да','branch');
+    if(right.first)link(d,right.first,'Нет','branch');else link(d,merge,'Нет','branch');
+    if(left.last)link(left.last,merge);if(right.last)link(right.last,merge);
+    cur=merge;yy=merge.y+merge.h/2+78;continue;
+   }
+   if(['for','while','do'].includes(item.type)){
+    let d=add('decision',item.cond,x,yy,250,104);link(cur,d);if(!first)first=d;
+    let bodyItems=compact(itemsOf(item.body));
+    let bodyY=d.y+d.h/2+120,body=sequence(bodyItems,x,bodyY,null);
+    if(body.first)link(d,body.first,'Да','branch-bottom');
+    else link(d,d,'Да','branch-bottom');
+    if(body.last)link(body.last,d,'Повтор','loop');
+    let outX=x+Math.max(300,measure(bodyItems)/2+GAP);
+    // Невидимая точка выхода: следующая настоящая команда соединится напрямую.
+    let out=add('anchor','',outX,Math.max(body.y,bodyY)+82,1,1);
+    link(d,out,'Нет','branch');cur=out;yy=out.y+out.h/2+78;continue;
+   }
+   let n=add(item.type,item.text,x,yy);link(cur,n);if(!first)first=n;cur=n;yy=n.y+n.h/2+72;
+  }
+  return {first,last:cur,node:cur,y:cur?cur.y+cur.h/2:yy};
+ }
+ let rootWidth=measure(ast),center=Math.max(500,rootWidth/2+120);
+ let start=add('terminator','НАЧАЛО',center,55,190,64);
+ let result=sequence(ast,center,165,start);
+ let end=add('terminator','КОНЕЦ',center,result.y+85,190,64);link(result.last||start,end);
+ let minX=Math.min(...nodes.map(n=>n.x-n.w/2)),maxX=Math.max(...nodes.map(n=>n.x+n.w/2)),maxY=Math.max(...nodes.map(n=>n.y+n.h/2));
+ let shift=45-minX;nodes.forEach(n=>n.x+=shift);
+ let width=maxX-minX+90,height=maxY+65;
+ let svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke="#a9badb" stroke-width="1.3"/></marker></defs>`;
+ for(let e of edges){
+  let a=e.a,b=e.b;if(!a||!b)continue;
+  let sx=a.x,sy=a.y+a.h/2,tx=b.x,ty=b.y-b.h/2;
+  if(e.kind==='branch-bottom'){
+   // The YES branch of a loop can leave from the bottom vertex of its diamond.
+   const startX=a.x, startY=a.y+a.h/2;
+   const endY=b.y-b.h/2;
+   svg+=`<path d="M${startX} ${startY} V${endY}" fill="none" stroke="#a9badb" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#arr)"/>`;
+   svg+=`<text x="${startX+18}" y="${startY+Math.max(20,(endY-startY)/2)}" fill="#f1d58a" font-size="13" font-weight="700">${esc(e.label)}</text>`;
+  }else if(e.kind==='branch'){
+   // Decision outputs leave from the left/right vertex of the diamond.
+   const goLeft=tx<a.x;
+   const startX=goLeft?a.x-a.w/2:a.x+a.w/2;
+   const startY=a.y;
+   const endY=b.y-b.h/2;
+   const laneX=goLeft?Math.min(startX-42,tx-34):Math.max(startX+42,tx+34);
+   const labelX=(startX+laneX)/2;
+   svg+=`<path d="M${startX} ${startY} H${laneX} V${endY-28} H${tx} V${endY}" fill="none" stroke="#a9badb" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#arr)"/>`;
+   svg+=`<text x="${labelX}" y="${startY-9}" text-anchor="middle" fill="#f1d58a" font-size="13" font-weight="700">${esc(e.label)}</text>`;
+  }else if(e.kind==='loop'){
+   // ПОВТОР: выход строго из левой грани последнего блока тела цикла.
+   // Маршрут идёт влево, затем вверх и входит в вертикальную
+   // входящую стрелку непосредственно перед верхней частью ромба.
+   const startX=a.x-a.w/2, startY=a.y;
+   const targetY=b.y-b.h/2;
+   const incoming=edges.find(edge=>edge.b===b && edge.a!==a && edge.kind!=='loop');
+   const previous=incoming?incoming.a:null;
+   // Точка соединения лежит на линии от предыдущего блока к ромбу,
+   // ближе к ромбу, но обязательно выше его верхней вершины.
+   const joinY=previous ? Math.max(previous.y+previous.h/2+18,targetY-18) : targetY-18;
+   const laneX=Math.min(startX-48,b.x-b.w/2-48);
+   svg+=`<path d="M${startX} ${startY} H${laneX} V${joinY} H${b.x}" fill="none" stroke="#a9badb" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#arr)"/>`;
+   svg+=`<text x="${laneX-7}" y="${(startY+joinY)/2}" text-anchor="end" fill="#f1d58a" font-size="13">${esc(e.label)}</text>`;
+  }else{
+   let mid=sy+(ty-sy)/2;
+   svg+=`<path d="M${sx} ${sy} V${mid} H${tx} V${ty}" fill="none" stroke="#a9badb" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#arr)"/>`;
+   if(e.label)svg+=`<text x="${(sx+tx)/2+8}" y="${mid-7}" fill="#dbe5f8" font-size="13">${esc(e.label)}</text>`;
+  }
+ }
+ for(let n of nodes){
+  // Технические точки соединения участвуют в маршрутах стрелок, но не рисуются.
+  if(n.type==='anchor')continue;
+  let fill=n.type==='terminator'?'#203b55':n.type==='decision'?'#3a315e':(['io','input','output','functionIO'].includes(n.type))?'#214b4b':'#253651';
+  let stroke=n.type==='terminator'?'#6fd5c5':n.type==='decision'?'#b3a4ff':'#91acd6';
+  if(n.type==='terminator')svg+=`<rect x="${n.x-n.w/2}" y="${n.y-n.h/2}" width="${n.w}" height="${n.h}" rx="${n.h/2}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  else if(n.type==='decision')svg+=`<polygon points="${n.x},${n.y-n.h/2} ${n.x+n.w/2},${n.y} ${n.x},${n.y+n.h/2} ${n.x-n.w/2},${n.y}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  else if(['io','input','output','functionIO'].includes(n.type))svg+=`<polygon points="${n.x-n.w/2+22},${n.y-n.h/2} ${n.x+n.w/2},${n.y-n.h/2} ${n.x+n.w/2-22},${n.y+n.h/2} ${n.x-n.w/2},${n.y+n.h/2}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  else svg+=`<rect x="${n.x-n.w/2}" y="${n.y-n.h/2}" width="${n.w}" height="${n.h}" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+  if(n.type==='function'||n.type==='functionIO'){
+   const side=15;
+   svg+=`<line x1="${n.x-n.w/2+side}" y1="${n.y-n.h/2+2}" x2="${n.x-n.w/2+side}" y2="${n.y+n.h/2-2}" stroke="${stroke}" stroke-width="2"/>`;
+   svg+=`<line x1="${n.x+n.w/2-side}" y1="${n.y-n.h/2+2}" x2="${n.x+n.w/2-side}" y2="${n.y+n.h/2-2}" stroke="${stroke}" stroke-width="2"/>`;
+  }
+  let lh=18,sy=n.y-(n.lines.length-1)*lh/2+4;
+  svg+=`<text x="${n.x}" y="${sy}" text-anchor="middle" fill="#f0f4ff" font-size="13" font-family="Arial,sans-serif">${n.lines.map((s,i)=>`<tspan x="${n.x}" dy="${i?lh:0}">${esc(s)}</tspan>`).join('')}</text>`;
+ }
+ return svg+'</svg>';
+}
+function build(){
+ try{
+  let code=$('code').value.trim();if(!code)throw Error('Сначала вставь исходный код.');
+  let ast=parse(code);if(!ast.length)throw Error('Не удалось найти команды внутри main() или блока программы.');
+  lastSvg=render(ast);$('canvas').innerHTML=lastSvg;$('status').className='status ok';$('status').textContent='Схема построена. Проверь сложные конструкции: генератор является учебным.';
+ }catch(e){$('status').className='status error';$('status').textContent='Ошибка: '+e.message}
+}
+$('build').onclick=build;$('example').onclick=()=>{$('code').value=sample;build()};
+$('clear').onclick=()=>{$('code').value='';$('canvas').innerHTML='<div class="empty">Здесь появится блок-схема</div>';$('status').textContent='Редактор очищен';lastSvg=''};
+$('fit').onclick=()=>{let s=$('canvas').querySelector('svg');if(s){s.style.width='100%';s.style.height='auto'}};
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('svg').onclick=()=>{if(lastSvg)download(new Blob([lastSvg],{type:'image/svg+xml'}),'codeflow.svg')};
+$('png').onclick=()=>{let s=$('canvas').querySelector('svg');if(!s)return;let url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(s)],{type:'image/svg+xml'})),im=new Image();im.onload=()=>{let c=document.createElement('canvas');c.width=im.width*2;c.height=im.height*2;let x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.scale(2,2);x.drawImage(im,0,0);c.toBlob(b=>download(b,'codeflow.png'));URL.revokeObjectURL(url)};im.src=url};
+build();
+</script>
+</body></html>
