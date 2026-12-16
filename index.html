@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10101b">
+<title>Говорящий Бро</title>
+<style>
+:root{--bg:#10101b;--panel:#1b1b2b;--panel2:#24243a;--purple:#8b5cf6;--pink:#ec4899;--mint:#63e6be;--text:#f7f5ff;--muted:#aaa8c2}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#39245d 0,transparent 48%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0}
+.app{width:min(100%,1000px);margin:auto;padding:22px 18px 34px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:11px}.logo{width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,var(--purple),var(--pink));display:grid;place-items:center;font-size:23px;box-shadow:0 8px 25px #8b5cf655}
+h1{font-size:clamp(21px,4vw,29px);margin:0;letter-spacing:-.8px}.sub{color:var(--muted);font-size:12px;margin-top:2px}
+.pill{border:1px solid #ffffff1c;background:#ffffff0b;padding:9px 13px;border-radius:999px;color:#d9d4f0;font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(270px,.75fr);gap:17px}
+.stage{position:relative;min-height:570px;border-radius:30px;overflow:hidden;background:radial-gradient(ellipse at 50% 55%,#51406d 0,#28233b 42%,#171725 78%);border:1px solid #ffffff18;box-shadow:0 25px 70px #0006}
+.stage:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#ffffff0b,transparent 35%,#08081166);pointer-events:none}
+.stage-top{position:absolute;z-index:2;left:20px;right:20px;top:18px;display:flex;justify-content:space-between;align-items:center}
+.status{font-size:12px;color:#e9e2ff;background:#0c0b16a8;border:1px solid #ffffff20;padding:8px 12px;border-radius:99px;backdrop-filter:blur(12px)}
+.character-wrap{position:absolute;inset:55px 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.character{height:100%;width:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 22px 28px #0009);transform-origin:50% 85%;transition:transform .22s;user-select:none;-webkit-user-drag:none}
+.character.tap{animation:boop .48s ease}.character.sleep{filter:brightness(.65) drop-shadow(0 22px 28px #0009)}
+@keyframes boop{0%,100%{transform:scale(1) rotate(0)}30%{transform:scale(1.035) rotate(-2deg)}65%{transform:scale(.99) rotate(2deg)}}
+.bubble{position:absolute;z-index:3;top:78px;left:50%;transform:translateX(-50%);width:min(82%,390px);padding:13px 16px;border-radius:18px;background:#fff;color:#242033;text-align:center;font-weight:750;box-shadow:0 10px 35px #0005;animation:pop .25s ease}
+.bubble:after{content:"";position:absolute;left:50%;bottom:-9px;border:10px solid transparent;border-top-color:#fff;border-bottom:0;transform:translateX(-50%)}
+@keyframes pop{from{opacity:0;transform:translate(-50%,8px) scale(.95)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.stage-bottom{position:absolute;z-index:2;bottom:17px;left:17px;right:17px;display:flex;justify-content:space-between;align-items:end;gap:10px}
+.hint{font-size:11px;color:#ddd8ed;background:#11101bbd;border:1px solid #ffffff18;border-radius:12px;padding:9px 11px;backdrop-filter:blur(10px)}
+.side{display:flex;flex-direction:column;gap:14px}.panel{background:linear-gradient(145deg,#222237,#191927);border:1px solid #ffffff14;border-radius:23px;padding:17px;box-shadow:0 14px 35px #0002}
+.panel h2{font-size:15px;margin:0 0 14px;letter-spacing:.1px}
+.stats{display:grid;gap:13px}.stat-head{display:flex;justify-content:space-between;font-size:12px;color:#d8d4e8;margin-bottom:6px}.track{height:8px;border-radius:99px;background:#ffffff12;overflow:hidden}.fill{height:100%;width:75%;border-radius:99px;background:linear-gradient(90deg,var(--purple),var(--pink));transition:width .3s}.fill.energy{background:linear-gradient(90deg,#42b7e9,#63e6be)}.fill.food{background:linear-gradient(90deg,#f59e0b,#facc15)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.action{min-height:70px;border-radius:16px;background:#ffffff0b;border:1px solid #ffffff12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700;transition:.16s}
+.action span{font-size:22px}.action:hover{background:#ffffff16;transform:translateY(-2px)}.action:active{transform:scale(.97)}
+.action.primary{background:linear-gradient(135deg,#8055e9,#a34ed2);border-color:transparent;box-shadow:0 8px 20px #8b5cf633}
+.action.wide{grid-column:span 2;min-height:54px;flex-direction:row}
+.talkrow{display:flex;gap:8px}.talkrow input{min-width:0;flex:1;background:#11111d;border:1px solid #ffffff1b;border-radius:13px;color:white;padding:12px;outline:none}.talkrow input:focus{border-color:#a78bfa}.send{background:var(--purple);border-radius:13px;padding:0 15px;font-weight:800}
+.small{color:var(--muted);font-size:11px;line-height:1.45;margin:10px 0 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#f7f5ff;color:#211c32;padding:11px 16px;border-radius:99px;font-weight:750;font-size:12px;box-shadow:0 8px 30px #0007;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}.toast.show{opacity:1}
+footer{text-align:center;color:#77748f;font-size:11px;margin-top:17px}
+@media(max-width:720px){.app{padding:15px 12px 26px}main{grid-template-columns:1fr}.stage{min-height:480px;height:58vh;max-height:610px}.character-wrap{inset:58px 0 0}.side{display:grid;grid-template-columns:1fr 1fr;align-items:start}.side .panel:first-child{grid-column:span 2}.side .panel:last-child{grid-column:span 2}}
+@media(max-width:390px){.stage{min-height:420px}.side{grid-template-columns:1fr}.side .panel{grid-column:span 1!important}.pill{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div class="brand"><div class="logo">🎙️</div><div><h1>Говорящий Бро</h1><div class="sub">Твой новый цифровой сосед</div></div></div>
+ <div class="pill">● На связи</div>
+</header>
+<main>
+ <section class="stage" aria-label="Игровая сцена">
+  <div class="stage-top"><div class="status" id="moodTag">😎 Настроение: серьёзное</div><div class="status" id="stateTag">Готов к общению</div></div>
+  <div class="bubble" id="bubble">Ну что, командир, чем займёмся?</div>
+  <div class="character-wrap"><img class="character" id="hero" src="hero.webp" alt="Главный герой игры Говорящий Бро" draggable="false"></div>
+  <div class="stage-bottom"><div class="hint">👆 Нажми на героя, чтобы получить реакцию</div><div class="hint" id="level">⭐ Уровень 1</div></div>
+ </section>
+ <aside class="side">
+  <section class="panel"><h2>Состояние Бро</h2><div class="stats">
+   <div><div class="stat-head"><span>😊 Настроение</span><b id="moodVal">72%</b></div><div class="track"><div class="fill" id="moodBar" style="width:72%"></div></div></div>
+   <div><div class="stat-head"><span>⚡ Энергия</span><b id="energyVal">85%</b></div><div class="track"><div class="fill energy" id="energyBar" style="width:85%"></div></div></div>
+   <div><div class="stat-head"><span>🍔 Сытость</span><b id="foodVal">64%</b></div><div class="track"><div class="fill food" id="foodBar" style="width:64%"></div></div></div>
+  </div></section>
+  <section class="panel"><h2>Чем займёмся?</h2><div class="actions">
+   <button class="action primary" data-action="talk"><span>🗣️</span>Поговорить</button>
+   <button class="action" data-action="feed"><span>🍕</span>Покормить</button>
+   <button class="action" data-action="play"><span>🎮</span>Развлечь</button>
+   <button class="action" data-action="sleep"><span>🌙</span>Сон</button>
+   <button class="action wide" data-action="joke"><span>🤣</span>Рассказать анекдот</button>
+  </div></section>
+  <section class="panel"><h2>Скажи ему что-нибудь</h2><div class="talkrow"><input id="sayInput" maxlength="120" placeholder="Например: Как дела, бро?"><button class="send" id="sendBtn">➤</button></div><p class="small">Бро озвучит сообщение, если в браузере включена поддержка синтеза речи.</p></section>
+ </aside>
+</main>
+<footer>Говорящий Бро · демоверсия 1.0 · прогресс сохраняется на этом устройстве</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id);
+ const hero=$('hero'), bubble=$('bubble');
+ const defaults={mood:72,energy:85,food:64,level:1};
+ let s={...defaults};
+ try{const saved=JSON.parse(localStorage.getItem('bro-save')||'null');if(saved)s={...s,...saved}}catch(e){}
+ let sleeping=false,toastTimer;
+ const lines={
+  talk:["На связи. Докладывай, что случилось.","Слушаю внимательно. Почти внимательно.","Говори, я весь во внимании.","Есть новости? Надеюсь, хорошие."],
+  feed:["О, подкрепление! Уважаю.","Вот это рацион. Спасибо!","После такого можно и мир спасать.","Добавка будет? Это был намёк."],
+  play:["Ладно, пять минут отдыха. Но только пять.","Погнали! Покажи, на что способен.","Вот это уже разговор.","Кажется, я начинаю веселиться. Странное чувство."],
+  joke:["Почему программист любит тёмную тему? Потому что свет притягивает баги.","Я хотел рассказать шутку про Wi-Fi, но связь пропала.","Мой любимый спорт? Перетаскивание дедлайнов."],
+  tap:["Эй! Аккуратнее с формой.","Что такое? Проверка связи?","Я вообще-то занят важным видом.","Погладил? Ладно, засчитано.","Так, кто тут главный по тыканью?"],
+  sleep:["Режим энергосбережения активирован. Не шуметь.","Пять минут тишины. И без совещаний.","Если что, я просто думаю с закрытыми глазами."]
+ };
+ function pick(a){return a[Math.floor(Math.random()*a.length)]}
+ function save(){try{localStorage.setItem('bro-save',JSON.stringify(s))}catch(e){}}
+ function clamp(v){return Math.max(0,Math.min(100,v))}
+ function setBubble(t,speak=false){bubble.textContent=t;if(speak)say(t)}
+ function say(t){if(!('speechSynthesis'in window))return;try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';u.rate=.94;u.pitch=.82;speechSynthesis.speak(u)}catch(e){}}
+ function update(){
+  ['mood','energy','food'].forEach(k=>{$(k+'Val').textContent=Math.round(s[k])+'%';$(k+'Bar').style.width=s[k]+'%'});
+  $('level').textContent='⭐ Уровень '+s.level;
+  $('moodTag').textContent=s.mood>75?'😎 Настроение: отличное':s.mood>40?'🙂 Настроение: нормальное':'😐 Настроение: не очень';
+  $('stateTag').textContent=sleeping?'Спит...':'Готов к общению';hero.classList.toggle('sleep',sleeping);save();
+ }
+ function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
+ function animate(){hero.classList.remove('tap');void hero.offsetWidth;hero.classList.add('tap')}
+ function action(a){
+  if(sleeping&&a!=='sleep'){sleeping=false;toast('Бро проснулся!')}
+  let t='';
+  if(a==='talk'){t=pick(lines.talk);s.mood=clamp(s.mood+4);s.energy=clamp(s.energy-2)}
+  if(a==='feed'){t=pick(lines.feed);s.food=clamp(s.food+24);s.mood=clamp(s.mood+7)}
+  if(a==='play'){t=pick(lines.play);s.mood=clamp(s.mood+14);s.energy=clamp(s.energy-13);s.food=clamp(s.food-7)}
+  if(a==='joke'){t=pick(lines.joke);s.mood=clamp(s.mood+10)}
+  if(a==='sleep'){sleeping=!sleeping;t=sleeping?pick(lines.sleep):'Подъём! Я снова в строю.';if(sleeping){s.energy=clamp(s.energy+20)}else{s.energy=clamp(s.energy+12)}}
+  if(a==='talk'||a==='feed'||a==='play'||a==='joke')s.level=Math.max(1,Math.floor((s.mood+s.energy+s.food)/75));
+  setBubble(t,true);animate();update();
+ }
+ document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
+ hero.addEventListener('click',()=>{if(sleeping){sleeping=false;setBubble('Ладно, проснулся. Что хотел?',true)}else{setBubble(pick(lines.tap),true);s.mood=clamp(s.mood+2)}animate();update()});
+ function send(){const v=$('sayInput').value.trim();if(!v)return;setBubble('Ты сказал: «'+v+'»',true);s.mood=clamp(s.mood+3);s.energy=clamp(s.energy-1);$('sayInput').value='';animate();update()}
+ $('sendBtn').addEventListener('click',send);$('sayInput').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+ update();
+ // Небольшое естественное изменение показателей, пока игра открыта.
+ setInterval(()=>{if(!sleeping){s.food=clamp(s.food-.4);s.energy=clamp(s.energy-.15)}else{s.energy=clamp(s.energy+1.5)}update()},30000);
+})();
+</script>
+</body>
+</html>
